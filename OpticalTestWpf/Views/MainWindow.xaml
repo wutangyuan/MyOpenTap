@@ -1,0 +1,1019 @@
+<Window x:Class="OpticalTestWpf.Views.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:conv="clr-namespace:OpticalTestWpf.Views"
+        Title="光模块自动化测试台 · 串行 / 并行（模拟）"
+        Height="880" Width="1440" MinHeight="700" MinWidth="1180"
+        Background="{StaticResource BgBrush}"
+        FontFamily="Segoe UI, Microsoft YaHei"
+        WindowStartupLocation="CenterScreen">
+
+    <Window.Resources>
+        <conv:StatusToBrushConverter x:Key="StatusBg"/>
+        <conv:StatusToTextBrushConverter x:Key="StatusFg"/>
+        <conv:PhaseToBrushConverter x:Key="PhaseBg"/>
+        <conv:LogLevelToBrushConverter x:Key="LogFg"/>
+        <conv:ModuleStateToBrushConverter x:Key="ModuleBg"/>
+        <conv:ModuleStateToOpacityConverter x:Key="ModuleOpacity"/>
+        <conv:InverseBoolConverter x:Key="NotBool"/>
+        <conv:BoolToVisibilityConverter x:Key="BoolToVis"/>
+        <conv:GanttSegmentToBrushConverter x:Key="GanttBg"/>
+        <conv:GanttSegmentToForegroundConverter x:Key="GanttFg"/>
+        <conv:MsLabelConverter x:Key="MsLabel"/>
+        <conv:LeftMarginConverter x:Key="LeftMargin"/>
+        <conv:BoolToAccentBrushConverter x:Key="BottleneckFg"/>
+        <conv:StationStateToBrushConverter x:Key="StationBg"/>
+        <conv:StationStateToOpacityConverter x:Key="StationOpacity"/>
+        <conv:RouteRecordToBrushConverter x:Key="RouteBg"/>
+        <conv:LinkToBrushConverter x:Key="LinkBg"/>
+        <conv:NullableDcaToTextConverter x:Key="DcaText"/>
+        <conv:BenchModuleStateToBrushConverter x:Key="BenchModuleBg"/>
+        <conv:BenchModuleStateToOpacityConverter x:Key="BenchModuleOpacity"/>
+        <conv:BenchInstrumentToBrushConverter x:Key="BenchInstBg"/>
+        <conv:OpticalRouteToBrushConverter x:Key="OpticalRouteBg"/>
+        <conv:OpticalRouteToForegroundConverter x:Key="OpticalRouteFg"/>
+        <conv:NullableModuleToTextConverter x:Key="ModuleText"/>
+
+        <Style x:Key="StatusBadge" TargetType="Border">
+            <Setter Property="CornerRadius" Value="4"/>
+            <Setter Property="Padding" Value="8,3"/>
+            <Setter Property="HorizontalAlignment" Value="Center"/>
+            <Setter Property="MinWidth" Value="52"/>
+        </Style>
+
+        <Style x:Key="ModuleCard" TargetType="Border">
+            <Setter Property="Background" Value="{StaticResource CardBrush}"/>
+            <Setter Property="BorderBrush" Value="{Binding State, Converter={StaticResource ModuleBg}, ConverterParameter=fg}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="8"/>
+            <Setter Property="Padding" Value="9,8"/>
+            <Setter Property="Opacity" Value="{Binding State, Converter={StaticResource ModuleOpacity}}"/>
+        </Style>
+
+        <!-- 模块勾选卡片模板（串行/并行页共用结构） -->
+        <DataTemplate x:Key="ModuleCardTemplate">
+            <Border Style="{StaticResource ModuleCard}" Margin="0,0,8,8">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+                    <CheckBox Grid.Row="0" IsChecked="{Binding IsSelected}"
+                              Content="{Binding Name}" FontSize="12.5"
+                              FontWeight="SemiBold" Foreground="{StaticResource TextBrush}"
+                              IsEnabled="{Binding DataContext.IsRunning,
+                                  RelativeSource={RelativeSource AncestorType=Grid},
+                                  Converter={StaticResource NotBool}}"/>
+                    <TextBlock Grid.Row="1" Text="{Binding Serial}" FontSize="10"
+                               Foreground="{StaticResource MutedBrush}" Margin="20,2,0,0"/>
+                    <Border Grid.Row="2" Margin="20,6,0,0" CornerRadius="4" Padding="6,2"
+                            HorizontalAlignment="Left"
+                            Background="{Binding State, Converter={StaticResource ModuleBg}}">
+                        <TextBlock Text="{Binding Summary}" FontSize="10.5" FontWeight="SemiBold"
+                                   Foreground="{Binding State, Converter={StaticResource ModuleBg}, ConverterParameter=fg}"/>
+                    </Border>
+                </Grid>
+            </Border>
+        </DataTemplate>
+
+        <!-- 产线工位卡片模板 -->
+        <DataTemplate x:Key="StationCardTemplate">
+            <Border Background="{StaticResource CardBrush}" CornerRadius="7" Padding="6,6"
+                    BorderBrush="{Binding State, Converter={StaticResource StationBg}, ConverterParameter=fg}"
+                    BorderThickness="1" Opacity="{Binding State, Converter={StaticResource StationOpacity}}" Margin="0,0,6,6">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+                    <CheckBox Grid.Row="0" IsChecked="{Binding IsSelected}" Content="{Binding Name}"
+                              FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource TextBrush}"
+                              IsEnabled="{Binding DataContext.IsRunning,
+                                  RelativeSource={RelativeSource AncestorType=Grid},
+                                  Converter={StaticResource NotBool}}"/>
+                    <Border Grid.Row="1" Margin="0,4,0,0" CornerRadius="3" Padding="5,1"
+                            HorizontalAlignment="Left"
+                            Background="{Binding State, Converter={StaticResource StationBg}}">
+                        <TextBlock Text="{Binding Summary}" FontSize="9.5" FontWeight="SemiBold"
+                                   Foreground="{Binding State, Converter={StaticResource StationBg}, ConverterParameter=fg}"/>
+                    </Border>
+                </Grid>
+            </Border>
+        </DataTemplate>
+
+        <!-- 单机台模块勾选卡片 -->
+        <DataTemplate x:Key="BenchModuleCardTemplate">
+            <Border Background="{Binding State, Converter={StaticResource BenchModuleBg}}"
+                    BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="8"
+                    Padding="8,6" Opacity="{Binding State, Converter={StaticResource BenchModuleOpacity}}">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+                    <StackPanel Orientation="Horizontal" Grid.Row="0">
+                        <CheckBox IsChecked="{Binding IsSelected, Mode=TwoWay}" VerticalAlignment="Center" Margin="0,0,5,0"/>
+                        <TextBlock Text="{Binding Name}" FontSize="12" FontWeight="SemiBold"
+                                   Foreground="{StaticResource TextBrush}" VerticalAlignment="Center"/>
+                    </StackPanel>
+                    <TextBlock Grid.Row="1" Margin="0,4,0,0" FontSize="10.5"
+                               Foreground="{Binding State, Converter={StaticResource BenchModuleBg}, ConverterParameter=fg}">
+                        <TextBlock.Text>
+                            <MultiBinding StringFormat="{}{0} · {1}/{2}">
+                                <Binding Path="Summary"/>
+                                <Binding Path="PassCount"/>
+                                <Binding Path="FailCount"/>
+                            </MultiBinding>
+                        </TextBlock.Text>
+                    </TextBlock>
+                </Grid>
+            </Border>
+        </DataTemplate>
+
+        <!-- 单机台光路段模板 -->
+        <DataTemplate x:Key="OpticalRouteTemplate">
+            <Border Height="18" CornerRadius="3"
+                    Width="{Binding VisibleWidthPx}"
+                    HorizontalAlignment="Left" VerticalAlignment="Center"
+                    Background="{Binding ., Converter={StaticResource OpticalRouteBg}}"
+                    ToolTip="{Binding ToolTip}">
+                <TextBlock Text="{Binding ItemId}" FontSize="9" FontWeight="SemiBold"
+                           Foreground="{Binding ., Converter={StaticResource OpticalRouteFg}}"
+                           HorizontalAlignment="Left" VerticalAlignment="Center"
+                           Margin="3,0,0,0" TextTrimming="CharacterEllipsis"/>
+            </Border>
+        </DataTemplate>
+
+        <!-- 甘特段模板：宽度必须绑定 VisibleWidthPx（随播放头裁剪的几何宽度），
+             否则色块宽度由 ItemId 文字撑开，时间轴显示不全。 -->
+        <DataTemplate x:Key="GanttSegmentTemplate">
+            <Border Height="20" CornerRadius="3"
+                    Width="{Binding VisibleWidthPx}"
+                    Background="{Binding ., Converter={StaticResource GanttBg}}"
+                    ToolTip="{Binding ToolTip}"
+                    VerticalAlignment="Center" HorizontalAlignment="Left"
+                    ClipToBounds="True">
+                <TextBlock Text="{Binding ItemId}" FontSize="9" FontWeight="SemiBold"
+                           Foreground="{Binding ., Converter={StaticResource GanttFg}}"
+                           HorizontalAlignment="Center" VerticalAlignment="Center"
+                           TextTrimming="CharacterEllipsis"/>
+            </Border>
+        </DataTemplate>
+    </Window.Resources>
+
+    <Grid Margin="20,12,20,16">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+
+        <!-- 标题栏 -->
+        <Grid Grid.Row="0" Margin="0,0,0,10">
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <TextBlock Text="光模块自动化测试台" FontSize="21" FontWeight="Bold" Foreground="{StaticResource TextBrush}"/>
+                <TextBlock Text="QSFP28-ER4 · 8 模块 · 设备模拟" FontSize="12" Foreground="{StaticResource MutedBrush}"
+                           VerticalAlignment="Bottom" Margin="12,0,0,4"/>
+            </StackPanel>
+        </Grid>
+
+        <!-- 两个模式页 -->
+        <TabControl x:Name="ModeTabs" Grid.Row="1" Background="Transparent" BorderThickness="0">
+            <TabControl.Resources>
+                <Style TargetType="TabPanel">
+                    <Setter Property="Margin" Value="0,0,0,6"/>
+                </Style>
+            </TabControl.Resources>
+
+            <!-- ==================== 串行测试页 ==================== -->
+            <TabItem Header="串行测试（基线）" Style="{StaticResource ModeTab}">
+                <Grid DataContext="{Binding}">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                        <RowDefinition Height="180"/>
+                    </Grid.RowDefinitions>
+
+                    <!-- 控制栏：判定 / 总耗时 / 按钮 -->
+                    <Grid Grid.Row="0" Margin="0,4,0,12">
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                            <Border Background="{StaticResource CardBrush}" BorderBrush="{StaticResource BorderBrush}"
+                                    BorderThickness="1" CornerRadius="8" Padding="12,6" Margin="0,0,8,0">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="判定 " FontSize="12" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center"/>
+                                    <TextBlock Text="{Binding VerdictText}" FontSize="14" FontWeight="Bold"
+                                               Foreground="{StaticResource AccentBrush}" VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </Border>
+                            <Border Background="{StaticResource CardBrush}" BorderBrush="{StaticResource BorderBrush}"
+                                    BorderThickness="1" CornerRadius="8" Padding="12,6" Margin="0,0,8,0">
+                                <TextBlock Text="{Binding TotalTimeText}" FontSize="12.5" FontWeight="SemiBold"
+                                           Foreground="{StaticResource TextBrush}" VerticalAlignment="Center"/>
+                            </Border>
+                            <Button Content="开始测试" Style="{StaticResource PrimaryButton}"
+                                    Command="{Binding StartCommand}" Margin="0,0,8,0"/>
+                            <Button Content="中止" Style="{StaticResource StopButton}" Command="{Binding StopCommand}"/>
+                        </StackPanel>
+                    </Grid>
+
+                    <!-- 进度条 -->
+                    <Border Grid.Row="1" Background="{StaticResource CardBrush}" BorderBrush="{StaticResource BorderBrush}"
+                            BorderThickness="1" CornerRadius="10" Padding="16,12" Margin="0,0,0,12">
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                            </Grid.RowDefinitions>
+                            <Grid Grid.Row="0" Margin="0,0,0,9">
+                                <TextBlock Text="{Binding StatusText}" FontSize="13" FontWeight="SemiBold"
+                                           Foreground="{StaticResource TextBrush}" VerticalAlignment="Center"/>
+                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                                    <TextBlock Text="{Binding PassCount}" Foreground="{StaticResource PassBrush}" FontWeight="Bold" FontSize="12"/>
+                                    <TextBlock Text=" 通过 / " Foreground="{StaticResource MutedBrush}" FontSize="12"/>
+                                    <TextBlock Text="{Binding FailCount}" Foreground="{StaticResource FailBrush}" FontWeight="Bold" FontSize="12"/>
+                                    <TextBlock Text=" 失败 · " Foreground="{StaticResource MutedBrush}" FontSize="12"/>
+                                    <TextBlock Text="{Binding TotalText}" Foreground="{StaticResource MutedBrush}" FontSize="12"/>
+                                </StackPanel>
+                            </Grid>
+                            <ProgressBar Grid.Row="1" Height="8" Value="{Binding Progress, Mode=OneWay}" Maximum="100"
+                                         Background="#EDF0F4" BorderThickness="0" Foreground="{StaticResource AccentBrush}"/>
+                        </Grid>
+                    </Border>
+
+                    <!-- 主体 -->
+                    <Grid Grid.Row="2" Margin="0,0,0,12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="300"/>
+                            <ColumnDefinition Width="12"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+
+                        <ScrollViewer Grid.Column="0" VerticalScrollBarVisibility="Auto">
+                            <StackPanel>
+                                <Border Style="{StaticResource Card}" Margin="0,0,0,12">
+                                    <Grid>
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition Height="Auto"/>
+                                            <RowDefinition Height="Auto"/>
+                                            <RowDefinition Height="Auto"/>
+                                        </Grid.RowDefinitions>
+                                        <StackPanel Grid.Row="0" Margin="0,0,0,4">
+                                            <TextBlock Text="模块选择" Style="{StaticResource SectionTitle}"/>
+                                            <TextBlock Text="勾选的模块按顺序串行测试" Style="{StaticResource SubTitle}" Margin="0,3,0,0"/>
+                                        </StackPanel>
+                                        <Grid Grid.Row="1" Margin="0,8,0,10">
+                                            <TextBlock Text="{Binding SelectedModuleCount, StringFormat=已选 {0} / 8 个模块}"
+                                                       FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource AccentBrush}"
+                                                       VerticalAlignment="Center"/>
+                                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                                                <Button Content="全选" Style="{StaticResource SmallButton}"
+                                                        Command="{Binding SelectAllCommand}" Margin="0,0,6,0"
+                                                        IsEnabled="{Binding IsRunning, Converter={StaticResource NotBool}}"/>
+                                                <Button Content="取消全选" Style="{StaticResource SmallButton}"
+                                                        Command="{Binding DeselectAllCommand}"
+                                                        IsEnabled="{Binding IsRunning, Converter={StaticResource NotBool}}"/>
+                                            </StackPanel>
+                                        </Grid>
+                                        <ItemsControl Grid.Row="2" ItemsSource="{Binding Modules}" ItemTemplate="{StaticResource ModuleCardTemplate}">
+                                            <ItemsControl.ItemsPanel>
+                                                <ItemsPanelTemplate><UniformGrid Columns="2"/></ItemsPanelTemplate>
+                                            </ItemsControl.ItemsPanel>
+                                        </ItemsControl>
+                                    </Grid>
+                                </Border>
+
+                                <Border Style="{StaticResource Card}">
+                                    <Grid>
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition Height="Auto"/>
+                                            <RowDefinition Height="*"/>
+                                        </Grid.RowDefinitions>
+                                        <StackPanel Grid.Row="0" Margin="0,0,0,14">
+                                            <TextBlock Text="测试流程" Style="{StaticResource SectionTitle}"/>
+                                            <TextBlock Text="每个模块按此顺序串行执行" Style="{StaticResource SubTitle}" Margin="0,3,0,0"/>
+                                        </StackPanel>
+                                        <ItemsControl Grid.Row="1" ItemsSource="{Binding Phases}">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <Border Background="{Binding State, Converter={StaticResource PhaseBg}}"
+                                                            CornerRadius="8" Padding="12,10" Margin="0,0,0,10"
+                                                            BorderBrush="{StaticResource BorderBrush}" BorderThickness="1">
+                                                        <Grid>
+                                                            <Grid.ColumnDefinitions>
+                                                                <ColumnDefinition Width="Auto"/>
+                                                                <ColumnDefinition Width="*"/>
+                                                            </Grid.ColumnDefinitions>
+                                                            <Border Grid.Column="0" Width="26" Height="26" CornerRadius="13"
+                                                                    Background="{StaticResource AccentBrush}" Margin="0,0,10,0">
+                                                                <TextBlock Text="{Binding Index}" Foreground="White" FontWeight="Bold"
+                                                                           FontSize="13" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                                            </Border>
+                                                            <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                                                <TextBlock Text="{Binding Name}" FontSize="13" FontWeight="SemiBold"
+                                                                           Foreground="{StaticResource TextBrush}"/>
+                                                                <TextBlock Text="{Binding Detail}" FontSize="11" Foreground="{StaticResource MutedBrush}" Margin="0,2,0,0"/>
+                                                            </StackPanel>
+                                                        </Grid>
+                                                    </Border>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </Grid>
+                                </Border>
+                            </StackPanel>
+                        </ScrollViewer>
+
+                        <Border Grid.Column="2" Style="{StaticResource Card}" Padding="0">
+                            <Grid>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="*"/>
+                                </Grid.RowDefinitions>
+                                <TextBlock Grid.Row="0" Text="测试项列表" Style="{StaticResource SectionTitle}" Margin="16,14,16,10"/>
+                                <DataGrid Grid.Row="1" ItemsSource="{Binding ItemsView}" AutoGenerateColumns="False"
+                                          IsReadOnly="True" HeadersVisibility="Column" GridLinesVisibility="Horizontal"
+                                          BorderThickness="0" Background="Transparent" RowBackground="Transparent"
+                                          AlternatingRowBackground="#FAFBFC" FontSize="12.5" Foreground="{StaticResource TextBrush}"
+                                          HorizontalGridLinesBrush="{StaticResource BorderBrush}">
+                                    <DataGrid.Columns>
+                                        <DataGridTextColumn Header="模块" Binding="{Binding ModuleIndex, StringFormat=M{0:D2}}" Width="60"/>
+                                        <DataGridTextColumn Header="编号" Binding="{Binding Id}" Width="72"/>
+                                        <DataGridTextColumn Header="测试项" Binding="{Binding Name}" Width="180"/>
+                                        <DataGridTextColumn Header="实测" Binding="{Binding DisplayValue}" Width="100" FontWeight="SemiBold"/>
+                                        <DataGridTextColumn Header="规格" Binding="{Binding Criterion}" Width="180"/>
+                                        <DataGridTemplateColumn Header="状态" Width="80">
+                                            <DataGridTemplateColumn.CellTemplate>
+                                                <DataTemplate>
+                                                    <Border Background="{Binding Status, Converter={StaticResource StatusBg}}" CornerRadius="4" Padding="6,2" HorizontalAlignment="Center">
+                                                        <TextBlock Text="{Binding Status}" FontSize="10.5" FontWeight="SemiBold"
+                                                                   Foreground="{Binding Status, Converter={StaticResource StatusFg}}"/>
+                                                    </Border>
+                                                </DataTemplate>
+                                            </DataGridTemplateColumn.CellTemplate>
+                                        </DataGridTemplateColumn>
+                                        <DataGridTextColumn Header="耗时" Binding="{Binding ElapsedMs, StringFormat={}{0} ms}" Width="76"/>
+                                    </DataGrid.Columns>
+                                </DataGrid>
+                            </Grid>
+                        </Border>
+                    </Grid>
+
+                    <!-- 日志 -->
+                    <Border Grid.Row="3" Style="{StaticResource Card}" Padding="0">
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="*"/>
+                            </Grid.RowDefinitions>
+                            <TextBlock Grid.Row="0" Text="运行日志" Style="{StaticResource SectionTitle}" Margin="16,10,16,6"/>
+                            <ListBox Grid.Row="1" ItemsSource="{Binding Logs}" Background="Transparent" BorderThickness="0"
+                                     FontFamily="Consolas, Microsoft YaHei" FontSize="12" Padding="12,0,12,8"
+                                     ScrollViewer.VerticalScrollBarVisibility="Auto">
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate>
+                                        <StackPanel Orientation="Horizontal" Margin="0,2">
+                                            <TextBlock Text="{Binding Time, StringFormat=HH:mm:ss.fff}" Foreground="{StaticResource MutedBrush}" Width="92"/>
+                                            <TextBlock Text="{Binding Text}" Foreground="{Binding Level, Converter={StaticResource LogFg}}" TextWrapping="Wrap"/>
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+                        </Grid>
+                    </Border>
+                </Grid>
+            </TabItem>
+
+            <!-- ==================== 并行测试页 ==================== -->
+            <TabItem Header="并行测试（流水线 + 可回放甘特图）" Style="{StaticResource ModeTab}">
+                <Grid DataContext="{Binding Parallel}">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                        <RowDefinition Height="180"/>
+                    </Grid.RowDefinitions>
+
+                    <!-- 控制栏：判定/耗时/加速/利用率 + 按钮 -->
+                    <Grid Grid.Row="0" Margin="0,4,0,12">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <Border Background="{StaticResource CardBrush}" BorderBrush="{StaticResource BorderBrush}"
+                                    BorderThickness="1" CornerRadius="8" Padding="12,6" Margin="0,0,8,0">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="判定 " FontSize="12" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center"/>
+                                    <TextBlock Text="{Binding VerdictText}" FontSize="14" FontWeight="Bold"
+                                               Foreground="{StaticResource AccentBrush}" VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </Border>
+                            <Border Background="{StaticResource CardBrush}" BorderBrush="{StaticResource BorderBrush}"
+                                    BorderThickness="1" CornerRadius="8" Padding="12,6" Margin="0,0,8,0">
+                                <TextBlock Text="{Binding TotalTimeText}" FontSize="12.5" FontWeight="SemiBold"
+                                           Foreground="{StaticResource TextBrush}" VerticalAlignment="Center"/>
+                            </Border>
+                            <Border Background="{StaticResource PassBg}" CornerRadius="8" Padding="12,6" Margin="0,0,8,0">
+                                <TextBlock Text="{Binding SpeedupText}" FontSize="12.5" FontWeight="Bold"
+                                           Foreground="{StaticResource PassBrush}" VerticalAlignment="Center"/>
+                            </Border>
+                            <Border Background="{StaticResource CardBrush}" BorderBrush="{StaticResource BorderBrush}"
+                                    BorderThickness="1" CornerRadius="8" Padding="12,6">
+                                <TextBlock Text="{Binding UtilSummary}" FontSize="12.5" FontWeight="SemiBold"
+                                           Foreground="{StaticResource AccentBrush}" VerticalAlignment="Center"/>
+                            </Border>
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                            <Button Content="开始并行测试" Style="{StaticResource PrimaryButton}"
+                                    Command="{Binding StartCommand}" Margin="0,0,8,0"/>
+                            <Button Content="中止" Style="{StaticResource StopButton}" Command="{Binding StopCommand}"/>
+                        </StackPanel>
+                    </Grid>
+
+                    <!-- 主体：左（模块+资源）/ 中（甘特图）/ 右（列表） -->
+                    <Grid Grid.Row="1" Margin="0,0,0,12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="270"/>
+                            <ColumnDefinition Width="12"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="12"/>
+                            <ColumnDefinition Width="330"/>
+                        </Grid.ColumnDefinitions>
+
+                        <!-- 左列：模块勾选 + 设备利用率 -->
+                        <ScrollViewer Grid.Column="0" VerticalScrollBarVisibility="Auto">
+                            <StackPanel>
+                                <Border Style="{StaticResource Card}" Margin="0,0,0,12">
+                                    <Grid>
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition Height="Auto"/>
+                                            <RowDefinition Height="Auto"/>
+                                            <RowDefinition Height="Auto"/>
+                                        </Grid.RowDefinitions>
+                                        <StackPanel Grid.Row="0" Margin="0,0,0,4">
+                                            <TextBlock Text="模块选择" Style="{StaticResource SectionTitle}"/>
+                                            <TextBlock Text="勾选的模块同时并行测试" Style="{StaticResource SubTitle}" Margin="0,3,0,0"/>
+                                        </StackPanel>
+                                        <Grid Grid.Row="1" Margin="0,8,0,10">
+                                            <TextBlock Text="{Binding SelectedModuleCount, StringFormat=已选 {0} / 8 个模块}"
+                                                       FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource AccentBrush}"
+                                                       VerticalAlignment="Center"/>
+                                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                                                <Button Content="全选" Style="{StaticResource SmallButton}"
+                                                        Command="{Binding SelectAllCommand}" Margin="0,0,6,0"
+                                                        IsEnabled="{Binding IsRunning, Converter={StaticResource NotBool}}"/>
+                                                <Button Content="取消全选" Style="{StaticResource SmallButton}"
+                                                        Command="{Binding DeselectAllCommand}"
+                                                        IsEnabled="{Binding IsRunning, Converter={StaticResource NotBool}}"/>
+                                            </StackPanel>
+                                        </Grid>
+                                        <ItemsControl Grid.Row="2" ItemsSource="{Binding Modules}" ItemTemplate="{StaticResource ModuleCardTemplate}">
+                                            <ItemsControl.ItemsPanel>
+                                                <ItemsPanelTemplate><UniformGrid Columns="2"/></ItemsPanelTemplate>
+                                            </ItemsControl.ItemsPanel>
+                                        </ItemsControl>
+                                    </Grid>
+                                </Border>
+
+                                <Border Style="{StaticResource Card}">
+                                    <StackPanel>
+                                        <TextBlock Text="设备利用率" Style="{StaticResource SectionTitle}"/>
+                                        <TextBlock Text="共享设备忙时 / 总时长" Style="{StaticResource SubTitle}" Margin="0,3,0,10"/>
+                                        <ItemsControl ItemsSource="{Binding Devices}">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <Grid Margin="0,0,0,12">
+                                                        <Grid.RowDefinitions>
+                                                            <RowDefinition Height="Auto"/>
+                                                            <RowDefinition Height="Auto"/>
+                                                        </Grid.RowDefinitions>
+                                                        <Grid Grid.Row="0" Margin="0,0,0,4">
+                                                            <TextBlock Text="{Binding Name}" FontSize="11.5" Foreground="{StaticResource TextBrush}"/>
+                                                            <TextBlock Text="{Binding UtilizationPct, StringFormat={}{0:F0}%}"
+                                                                       FontSize="11.5" FontWeight="Bold"
+                                                                       Foreground="{Binding IsBottleneck, Converter={StaticResource BottleneckFg}}"
+                                                                       HorizontalAlignment="Right"/>
+                                                        </Grid>
+                                                        <ProgressBar Grid.Row="1" Height="7" Value="{Binding UtilizationPct, Mode=OneWay}"
+                                                                     Maximum="100" Background="#EDF0F4" BorderThickness="0"
+                                                                     Foreground="{StaticResource AccentBrush}"/>
+                                                    </Grid>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                        <TextBlock Text="示波器仅 1 台，是流水线瓶颈；其利用率越高，加速越接近上限。"
+                                                   FontSize="10.5" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
+                        </ScrollViewer>
+
+                        <!-- 中列：甘特图 + 回放控制 -->
+                        <Border Grid.Column="2" Style="{StaticResource Card}" Padding="14,12">
+                            <Grid>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="*"/>
+                                    <RowDefinition Height="Auto"/>
+                                </Grid.RowDefinitions>
+
+                                <Grid Grid.Row="0" Margin="0,0,0,8">
+                                    <StackPanel>
+                                        <TextBlock Text="流水线甘特图" Style="{StaticResource SectionTitle}"/>
+                                        <TextBlock Text="灰=排队等待共享设备 · 深蓝=示波器/OSA · 浅蓝=功率计 · 青=BERT · 绿=DDM"
+                                                   FontSize="10.5" Foreground="{StaticResource MutedBrush}" Margin="0,3,0,0"/>
+                                    </StackPanel>
+                                    <TextBlock Text="{Binding StatusText}" FontSize="11.5" Foreground="{StaticResource AccentBrush}"
+                                               HorizontalAlignment="Right" VerticalAlignment="Bottom" TextAlignment="Right"
+                                               MaxWidth="360" TextWrapping="Wrap"/>
+                                </Grid>
+
+                                <!-- 甘特图：时间刻度 + 行 -->
+                                <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto"
+                                              Background="#FBFCFD" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1">
+                                    <Grid MinWidth="1040">
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition Height="26"/>
+                                            <RowDefinition Height="*"/>
+                                        </Grid.RowDefinitions>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="52"/>
+                                            <ColumnDefinition Width="*"/>
+                                        </Grid.ColumnDefinitions>
+
+                                        <!-- 时间刻度尺：0 / ¼ / ½ / ¾ / 满 -->
+                                        <Grid Grid.Row="0" Grid.Column="1" Margin="0,0,0,2">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="*"/>
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Grid.Column="0" Text="{Binding Tick0}" FontSize="10" Foreground="{StaticResource MutedBrush}"/>
+                                            <TextBlock Grid.Column="1" Text="{Binding Tick1}" FontSize="10" Foreground="{StaticResource MutedBrush}" HorizontalAlignment="Center"/>
+                                            <TextBlock Grid.Column="2" Text="{Binding Tick2}" FontSize="10" Foreground="{StaticResource MutedBrush}" HorizontalAlignment="Center"/>
+                                            <TextBlock Grid.Column="3" Text="{Binding Tick3}" FontSize="10" Foreground="{StaticResource MutedBrush}" HorizontalAlignment="Center"/>
+                                            <TextBlock Grid.Column="4" Text="{Binding Tick4}" FontSize="10" Foreground="{StaticResource MutedBrush}" HorizontalAlignment="Right"/>
+                                        </Grid>
+
+                                        <!-- 模块行 -->
+                                        <ItemsControl Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="2" ItemsSource="{Binding Rows}">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <Grid Height="30" Margin="0,0,0,3">
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="52"/>
+                                                            <ColumnDefinition Width="*"/>
+                                                        </Grid.ColumnDefinitions>
+                                                        <TextBlock Grid.Column="0" Text="{Binding Name}" FontSize="11.5" FontWeight="SemiBold"
+                                                                   Foreground="{StaticResource TextBrush}" VerticalAlignment="Center"/>
+                                                        <Grid Grid.Column="1" Background="#F3F5F8">
+                                                            <Canvas>
+                                                                <ItemsControl ItemsSource="{Binding Segments}" ItemTemplate="{StaticResource GanttSegmentTemplate}">
+                                                                    <ItemsControl.ItemsPanel>
+                                                                        <ItemsPanelTemplate><Canvas/></ItemsPanelTemplate>
+                                                                    </ItemsControl.ItemsPanel>
+                                                                    <ItemsControl.ItemContainerStyle>
+                                                                        <Style TargetType="ContentPresenter">
+                                                                            <Setter Property="Canvas.Left" Value="{Binding LeftPx}"/>
+                                                                            <Setter Property="Canvas.Top" Value="5"/>
+                                                                        </Style>
+                                                                    </ItemsControl.ItemContainerStyle>
+                                                                </ItemsControl>
+                                                            </Canvas>
+                                                            <!-- 播放头竖线：位置由时钟推进，随回放/实时同步移动 -->
+                                                            <Border Width="2" Background="{StaticResource FailBrush}"
+                                                                    HorizontalAlignment="Left"
+                                                                    Margin="{Binding DataContext.Parallel.PlayheadPx,
+                                                                        RelativeSource={RelativeSource AncestorType=Window},
+                                                                        Converter={StaticResource LeftMargin}}"
+                                                                    IsHitTestVisible="False"/>
+                                                        </Grid>
+                                                    </Grid>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+
+                                        <!-- 空态提示 -->
+                                        <TextBlock Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="2" Text="开始并行测试后，此处按真实时间轴绘制每个模块的执行与排队片段"
+                                                   FontSize="12" Foreground="{StaticResource MutedBrush}" HorizontalAlignment="Center"
+                                                   VerticalAlignment="Center" IsHitTestVisible="False">
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock">
+                                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding Rows.Count}" Value="0">
+                                                            <Setter Property="Visibility" Value="Visible"/>
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
+                                    </Grid>
+                                </ScrollViewer>
+
+                                <!-- 回放控制条 -->
+                                <Border Background="{StaticResource CardBrush}" BorderBrush="{StaticResource BorderBrush}"
+                                        BorderThickness="1" CornerRadius="8" Padding="10,8" Margin="0,10,0,0">
+                                    <Grid>
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition Height="Auto"/>
+                                            <RowDefinition Height="Auto"/>
+                                        </Grid.RowDefinitions>
+                                        <Grid Grid.Row="0" Margin="0,0,0,8">
+                                            <StackPanel Orientation="Horizontal">
+                                                <Button Content="▶ 播放" Style="{StaticResource ReplayButton}" Command="{Binding PlayCommand}" Margin="0,0,6,0"/>
+                                                <Button Content="⏸ 暂停" Style="{StaticResource ReplayButton}" Command="{Binding PauseCommand}" Margin="0,0,6,0"/>
+                                                <Button Content="↻ 重播" Style="{StaticResource ReplayButton}" Command="{Binding RestartReplayCommand}" Margin="0,0,6,0"/>
+                                            </StackPanel>
+                                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                                                <TextBlock Text="速度 " FontSize="11.5" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                                <Button Content="0.5×" Style="{StaticResource ReplayButton}" Command="{Binding SetSpeedCommand}" CommandParameter="0.5" Margin="0,0,4,0"/>
+                                                <Button Content="1×" Style="{StaticResource ReplayButton}" Command="{Binding SetSpeedCommand}" CommandParameter="1" Margin="0,0,4,0"/>
+                                                <Button Content="2×" Style="{StaticResource ReplayButton}" Command="{Binding SetSpeedCommand}" CommandParameter="2" Margin="0,0,4,0"/>
+                                                <Button Content="4×" Style="{StaticResource ReplayButton}" Command="{Binding SetSpeedCommand}" CommandParameter="4"/>
+                                            </StackPanel>
+                                        </Grid>
+                                        <Grid Grid.Row="1">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto"/>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Grid.Column="0" Text="{Binding PlayheadSec, StringFormat={}{0:F1}s}"
+                                                       FontSize="11" Foreground="{StaticResource MutedBrush}" Width="48" VerticalAlignment="Center"/>
+                                            <Slider Grid.Column="1" Minimum="0" Maximum="{Binding TimelineSpanMs}"
+                                                    Value="{Binding PlayheadMs, Mode=TwoWay}"
+                                                    IsEnabled="{Binding ReplayReady}" TickPlacement="None"
+                                                    VerticalAlignment="Center" Margin="6,0"/>
+                                            <TextBlock Grid.Column="2" Text="{Binding Tick4}"
+                                                       FontSize="11" Foreground="{StaticResource MutedBrush}" Width="48" TextAlignment="Right" VerticalAlignment="Center"/>
+                                        </Grid>
+                                    </Grid>
+                                </Border>
+                            </Grid>
+                        </Border>
+
+                        <!-- 右列：测试项列表 -->
+                        <Border Grid.Column="4" Style="{StaticResource Card}" Padding="0">
+                            <Grid>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="*"/>
+                                </Grid.RowDefinitions>
+                                <StackPanel Grid.Row="0" Margin="14,12,14,8" Orientation="Horizontal">
+                                    <TextBlock Text="测试项列表" Style="{StaticResource SectionTitle}"/>
+                                    <TextBlock Text="{Binding TotalText}" Style="{StaticResource SubTitle}" Margin="8,3,0,0"/>
+                                </StackPanel>
+                                <DataGrid Grid.Row="1" ItemsSource="{Binding ItemsView}" AutoGenerateColumns="False"
+                                          IsReadOnly="True" HeadersVisibility="Column" GridLinesVisibility="Horizontal"
+                                          BorderThickness="0" Background="Transparent" RowBackground="Transparent"
+                                          AlternatingRowBackground="#FAFBFC" FontSize="12" Foreground="{StaticResource TextBrush}"
+                                          HorizontalGridLinesBrush="{StaticResource BorderBrush}">
+                                    <DataGrid.Columns>
+                                        <DataGridTextColumn Header="模块" Binding="{Binding ModuleIndex, StringFormat=M{0:D2}}" Width="54"/>
+                                        <DataGridTextColumn Header="编号" Binding="{Binding Id}" Width="60"/>
+                                        <DataGridTextColumn Header="测试项" Binding="{Binding Name}" Width="150"/>
+                                        <DataGridTextColumn Header="实测" Binding="{Binding DisplayValue}" Width="86" FontWeight="SemiBold"/>
+                                        <DataGridTemplateColumn Header="状态" Width="74">
+                                            <DataGridTemplateColumn.CellTemplate>
+                                                <DataTemplate>
+                                                    <Border Background="{Binding Status, Converter={StaticResource StatusBg}}" CornerRadius="4" Padding="5,2" HorizontalAlignment="Center">
+                                                        <TextBlock Text="{Binding Status}" FontSize="10" FontWeight="SemiBold"
+                                                                   Foreground="{Binding Status, Converter={StaticResource StatusFg}}"/>
+                                                    </Border>
+                                                </DataTemplate>
+                                            </DataGridTemplateColumn.CellTemplate>
+                                        </DataGridTemplateColumn>
+                                    </DataGrid.Columns>
+                                </DataGrid>
+                            </Grid>
+                        </Border>
+                    </Grid>
+
+                    <!-- 日志 -->
+                    <Border Grid.Row="2" Style="{StaticResource Card}" Padding="0">
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="*"/>
+                            </Grid.RowDefinitions>
+                            <TextBlock Grid.Row="0" Text="运行日志（含模块前缀，展示真实并发交错）" Style="{StaticResource SectionTitle}" Margin="16,10,16,6"/>
+                            <ListBox Grid.Row="1" ItemsSource="{Binding Logs}" Background="Transparent" BorderThickness="0"
+                                     FontFamily="Consolas, Microsoft YaHei" FontSize="12" Padding="12,0,12,8"
+                                     ScrollViewer.VerticalScrollBarVisibility="Auto">
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate>
+                                        <StackPanel Orientation="Horizontal" Margin="0,2">
+                                            <TextBlock Text="{Binding Time, StringFormat=HH:mm:ss.fff}" Foreground="{StaticResource MutedBrush}" Width="92"/>
+                                            <TextBlock Text="{Binding Text}" Foreground="{Binding Level, Converter={StaticResource LogFg}}" TextWrapping="Wrap"/>
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+                        </Grid>
+                    </Border>
+                </Grid>
+            </TabItem>
+
+            <!-- ==================== 单机台光路切换页 ==================== -->
+            <TabItem Header="单机台光路切换（4 模块 · 32×16 矩阵 · 光谱仪/示波器/CDR/衰减器/BERT 分时共享）" Style="{StaticResource ModeTab}">
+                <Grid DataContext="{Binding Bench}">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                        <RowDefinition Height="150"/>
+                    </Grid.RowDefinitions>
+
+                    <!-- 控制栏 -->
+                    <Grid Grid.Row="0" Margin="0,4,0,10">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <Border Background="{StaticResource CardBrush}" BorderBrush="{StaticResource BorderBrush}"
+                                    BorderThickness="1" CornerRadius="8" Padding="12,6" Margin="0,0,8,0">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="判定 " FontSize="12" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center"/>
+                                    <TextBlock Text="{Binding VerdictText}" FontSize="14" FontWeight="Bold"
+                                               Foreground="{StaticResource AccentBrush}" VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </Border>
+                            <Border Background="{StaticResource CardBrush}" BorderBrush="{StaticResource BorderBrush}"
+                                    BorderThickness="1" CornerRadius="8" Padding="12,6" Margin="0,0,8,0">
+                                <TextBlock Text="{Binding TotalTimeText}" FontSize="12.5" FontWeight="SemiBold"
+                                           Foreground="{StaticResource TextBrush}" VerticalAlignment="Center"/>
+                            </Border>
+                            <Border Background="{StaticResource PassBg}" CornerRadius="8" Padding="12,6" Margin="0,0,8,0">
+                                <TextBlock Text="{Binding SpeedupText}" FontSize="12.5" FontWeight="Bold"
+                                           Foreground="{StaticResource PassBrush}" VerticalAlignment="Center"/>
+                            </Border>
+                            <Border Background="{StaticResource CardBrush}" BorderBrush="{StaticResource BorderBrush}"
+                                    BorderThickness="1" CornerRadius="8" Padding="12,6">
+                                <TextBlock Text="{Binding StatusText}" FontSize="12" Foreground="{StaticResource MutedBrush}"
+                                           VerticalAlignment="Center" MaxWidth="360" TextTrimming="CharacterEllipsis"/>
+                            </Border>
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                            <Button Content="启动排程" Style="{StaticResource PrimaryButton}"
+                                    Command="{Binding StartCommand}" Margin="0,0,8,0"/>
+                            <Button Content="中止" Style="{StaticResource StopButton}" Command="{Binding StopCommand}"/>
+                        </StackPanel>
+                    </Grid>
+
+                    <!-- 主体：左4模块 / 中矩阵+甘特 / 右仪表+路由 -->
+                    <Grid Grid.Row="1" Margin="0,0,0,10">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="200"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="300"/>
+                        </Grid.ColumnDefinitions>
+
+                        <!-- 左：4 模块勾选 -->
+                        <Border Grid.Column="0" Background="{StaticResource CardBrush}" BorderBrush="{StaticResource BorderBrush}"
+                                BorderThickness="1" CornerRadius="10" Padding="12" Margin="0,0,10,0">
+                            <Grid>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="*"/>
+                                </Grid.RowDefinitions>
+                                <TextBlock Grid.Row="0" Text="待测模块（4）" FontSize="13" FontWeight="SemiBold"
+                                           Foreground="{StaticResource AccentBrush}" Margin="0,0,0,4"/>
+                                <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,0,0,8">
+                                    <Button Content="全选" Style="{StaticResource SmallButton}" Command="{Binding SelectAllCommand}" Margin="0,0,6,0"/>
+                                    <Button Content="取消" Style="{StaticResource SmallButton}" Command="{Binding DeselectAllCommand}"/>
+                                    <TextBlock Text="{Binding QueueText}" FontSize="10" Foreground="{StaticResource MutedBrush}"
+                                               VerticalAlignment="Center" Margin="8,0,0,0" TextWrapping="Wrap"/>
+                                </StackPanel>
+                                <ItemsControl Grid.Row="2" ItemsSource="{Binding Modules}" ItemTemplate="{StaticResource BenchModuleCardTemplate}">
+                                    <ItemsControl.ItemsPanel>
+                                        <ItemsPanelTemplate>
+                                            <StackPanel Orientation="Vertical"/>
+                                        </ItemsPanelTemplate>
+                                    </ItemsControl.ItemsPanel>
+                                </ItemsControl>
+                            </Grid>
+                        </Border>
+
+                        <!-- 中：32×16 矩阵 + 可回放甘特 -->
+                        <Grid Grid.Column="1">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="*"/>
+                                <RowDefinition Height="Auto"/>
+                            </Grid.RowDefinitions>
+
+                            <!-- 矩阵开关标题 -->
+                            <TextBlock Grid.Row="0" Text="矩阵光开关 32×16（亮格 = 当前接通光路，输入端口 → 仪表输出端口）"
+                                       FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource AccentBrush}" Margin="0,0,0,6"/>
+
+                            <!-- 32×16 矩阵格子（512 格：行=输入端口 1..32，列=仪表输出端口 0..15） -->
+                            <Border Grid.Row="1" Background="{StaticResource CardBrush}" BorderBrush="{StaticResource BorderBrush}"
+                                    BorderThickness="1" CornerRadius="8" Padding="8" Margin="0,0,0,10">
+                                <Grid>
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto"/>
+                                        <RowDefinition Height="90"/>
+                                    </Grid.RowDefinitions>
+                                    <TextBlock Grid.Row="0" Text="列 = 输出端口 0…15　行 = 输入端口 1…32（每模块 8 路）" FontSize="9.5"
+                                               Foreground="{StaticResource MutedBrush}" Margin="0,0,0,4"/>
+                                    <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                                        <ItemsControl ItemsSource="{Binding Matrix}">
+                                            <ItemsControl.ItemsPanel>
+                                                <ItemsPanelTemplate>
+                                                    <WrapPanel ItemWidth="16" ItemHeight="9" Orientation="Horizontal"/>
+                                                </ItemsPanelTemplate>
+                                            </ItemsControl.ItemsPanel>
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <Border Width="14" Height="7" Margin="1"
+                                                            Background="{Binding Linked, Converter={StaticResource LinkBg}}"
+                                                            ToolTip="{Binding ModuleLabel}"/>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </ScrollViewer>
+                                </Grid>
+                            </Border>
+
+                            <!-- 甘特图 -->
+                            <Border Grid.Row="2" Background="#FBFCFD" BorderBrush="{StaticResource BorderBrush}"
+                                    BorderThickness="1" CornerRadius="6">
+                                <Grid Margin="8">
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto"/>
+                                        <RowDefinition Height="Auto"/>
+                                        <RowDefinition Height="*"/>
+                                    </Grid.RowDefinitions>
+                                    <TextBlock Grid.Row="0" Text="光路时序甘特（深蓝=示波器 青=光谱仪 紫=CDR 橙=衰减器 粉=BERT 浅蓝=模块独立）"
+                                               FontSize="11" Foreground="{StaticResource MutedBrush}" Margin="0,0,0,6"/>
+                                    <!-- 时间刻度尺 -->
+                                    <Grid Grid.Row="1" Margin="54,0,0,2">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="*"/><ColumnDefinition Width="*"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Grid.Column="0" Text="{Binding Tick0}" FontSize="10" Foreground="{StaticResource MutedBrush}"/>
+                                        <TextBlock Grid.Column="1" Text="{Binding Tick1}" FontSize="10" Foreground="{StaticResource MutedBrush}" HorizontalAlignment="Center"/>
+                                        <TextBlock Grid.Column="2" Text="{Binding Tick2}" FontSize="10" Foreground="{StaticResource MutedBrush}" HorizontalAlignment="Center"/>
+                                        <TextBlock Grid.Column="3" Text="{Binding Tick3}" FontSize="10" Foreground="{StaticResource MutedBrush}" HorizontalAlignment="Center"/>
+                                        <TextBlock Grid.Column="4" Text="{Binding Tick4}" FontSize="10" Foreground="{StaticResource MutedBrush}" HorizontalAlignment="Right"/>
+                                    </Grid>
+                                    <!-- 4 行甘特 -->
+                                    <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto">
+                                        <ItemsControl ItemsSource="{Binding Rows}">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <Grid Height="30" Margin="0,1,0,1">
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="50"/>
+                                                            <ColumnDefinition Width="*"/>
+                                                        </Grid.ColumnDefinitions>
+                                                        <TextBlock Grid.Column="0" Text="{Binding Name}" FontSize="11" FontWeight="SemiBold"
+                                                                   Foreground="{StaticResource TextBrush}" VerticalAlignment="Center"/>
+                                                        <Grid Grid.Column="1" ClipToBounds="True">
+                                                            <ItemsControl ItemsSource="{Binding Segments}" ItemTemplate="{StaticResource OpticalRouteTemplate}">
+                                                                <ItemsControl.ItemsPanel>
+                                                                    <ItemsPanelTemplate>
+                                                                        <Canvas/>
+                                                                    </ItemsPanelTemplate>
+                                                                </ItemsControl.ItemsPanel>
+                                                                <ItemsControl.ItemContainerStyle>
+                                                                    <Style TargetType="ContentPresenter">
+                                                                        <Setter Property="Canvas.Left" Value="{Binding LeftPx}"/>
+                                                                    </Style>
+                                                                </ItemsControl.ItemContainerStyle>
+                                                            </ItemsControl>
+                                                        </Grid>
+                                                    </Grid>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </ScrollViewer>
+                                </Grid>
+                            </Border>
+
+                            <!-- 回放控制条 -->
+                            <Grid Grid.Row="3" Margin="0,8,0,0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <Button Grid.Column="0" Content="播放" Style="{StaticResource SmallButton}" Command="{Binding PlayCommand}" Margin="0,0,6,0"/>
+                                <Button Grid.Column="1" Content="暂停" Style="{StaticResource SmallButton}" Command="{Binding PauseCommand}" Margin="0,0,6,0"/>
+                                <Button Grid.Column="2" Content="重播" Style="{StaticResource SmallButton}" Command="{Binding RestartReplayCommand}" Margin="0,0,6,0"/>
+                                <StackPanel Grid.Column="3" Orientation="Horizontal" Margin="0,0,10,0">
+                                    <Button Content="0.5×" Style="{StaticResource SmallButton}" Command="{Binding SetSpeedCommand}" CommandParameter="0.5" Margin="0,0,4,0" Padding="6,3"/>
+                                    <Button Content="1×" Style="{StaticResource SmallButton}" Command="{Binding SetSpeedCommand}" CommandParameter="1" Margin="0,0,4,0" Padding="6,3"/>
+                                    <Button Content="2×" Style="{StaticResource SmallButton}" Command="{Binding SetSpeedCommand}" CommandParameter="2" Margin="0,0,4,0" Padding="6,3"/>
+                                    <Button Content="4×" Style="{StaticResource SmallButton}" Command="{Binding SetSpeedCommand}" CommandParameter="4" Padding="6,3"/>
+                                </StackPanel>
+                                <Slider Grid.Column="4" Minimum="0" Maximum="{Binding TimelineSpanMs}" Value="{Binding PlayheadMs, Mode=TwoWay}"
+                                        VerticalAlignment="Center" IsEnabled="{Binding ReplayReady}" Margin="0,0,10,0"/>
+                                <TextBlock Grid.Column="5" Text="{Binding PlayheadSec, StringFormat={}{0:F1}s}" FontSize="11"
+                                           Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center" Width="44" TextAlignment="Right"/>
+                            </Grid>
+                        </Grid>
+
+                        <!-- 右：5仪表状态 + 光路路由日志 -->
+                        <Grid Grid.Column="2" Margin="10,0,0,0">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="*"/>
+                            </Grid.RowDefinitions>
+
+                            <!-- 5 台共享仪表状态 -->
+                            <Border Grid.Row="0" Background="{StaticResource CardBrush}" BorderBrush="{StaticResource BorderBrush}"
+                                    BorderThickness="1" CornerRadius="10" Padding="10" Margin="0,0,0,10">
+                                <Grid>
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto"/>
+                                        <RowDefinition Height="Auto"/>
+                                    </Grid.RowDefinitions>
+                                    <TextBlock Grid.Row="0" Text="共享光路仪表（分时占用）" FontSize="12" FontWeight="SemiBold"
+                                               Foreground="{StaticResource AccentBrush}" Margin="0,0,0,6"/>
+                                    <ItemsControl Grid.Row="1" ItemsSource="{Binding Instruments}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Grid Margin="0,2,0,4">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="8"/>
+                                                        <ColumnDefinition Width="*"/>
+                                                        <ColumnDefinition Width="48"/>
+                                                        <ColumnDefinition Width="40"/>
+                                                    </Grid.ColumnDefinitions>
+                                                    <Border Grid.Column="0" Width="8" Height="8" CornerRadius="4"
+                                                            Background="{Binding Instrument, Converter={StaticResource BenchInstBg}}"
+                                                            VerticalAlignment="Center"/>
+                                                    <TextBlock Grid.Column="1" Text="{Binding Name}" FontSize="11"
+                                                               Foreground="{StaticResource TextBrush}" VerticalAlignment="Center"/>
+                                                    <TextBlock Grid.Column="2" Text="{Binding ServingModule, Converter={StaticResource ModuleText}}"
+                                                               FontSize="10.5" VerticalAlignment="Center"
+                                                               Foreground="{Binding ServingModule, Converter={StaticResource BottleneckFg}}"/>
+                                                    <TextBlock Grid.Column="3" Text="{Binding UtilizationPct, StringFormat={}{0:F0}%}"
+                                                               FontSize="10.5" FontWeight="SemiBold" VerticalAlignment="Center"
+                                                               Foreground="{StaticResource AccentBrush}" TextAlignment="Right"/>
+                                                </Grid>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </Grid>
+                            </Border>
+
+                            <!-- 光路路由日志 -->
+                            <Border Grid.Row="1" Background="{StaticResource CardBrush}" BorderBrush="{StaticResource BorderBrush}"
+                                    BorderThickness="1" CornerRadius="10" Padding="10">
+                                <Grid>
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto"/>
+                                        <RowDefinition Height="*"/>
+                                    </Grid.RowDefinitions>
+                                    <TextBlock Grid.Row="0" Text="动态光路路由" FontSize="12" FontWeight="SemiBold"
+                                               Foreground="{StaticResource AccentBrush}" Margin="0,0,0,6"/>
+                                    <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+                                        <ItemsControl ItemsSource="{Binding Logs}">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <TextBlock Text="{Binding Text}" FontSize="10.5" TextWrapping="Wrap"
+                                                               Foreground="{Binding Level, Converter={StaticResource LogFg}}" Margin="0,1,0,1"/>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </ScrollViewer>
+                                </Grid>
+                            </Border>
+                        </Grid>
+                    </Grid>
+
+                    <!-- 底部：统计摘要 + 明细日志 -->
+                    <Border Grid.Row="2" Background="{StaticResource CardBrush}" BorderBrush="{StaticResource BorderBrush}"
+                            BorderThickness="1" CornerRadius="10" Padding="10">
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="*"/>
+                            </Grid.RowDefinitions>
+                            <TextBlock Grid.Row="0" Text="{Binding SummaryText}" FontSize="11.5" FontWeight="SemiBold"
+                                       Foreground="{StaticResource AccentBrush}" Margin="0,0,0,6"/>
+                            <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+                                <ItemsControl ItemsSource="{Binding Logs}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <TextBlock FontSize="10.5" TextWrapping="Wrap" Margin="0,1,0,1">
+                                                <TextBlock.Text>
+                                                    <MultiBinding StringFormat="{}{0:HH:mm:ss} {1}">
+                                                        <Binding Path="Time"/>
+                                                        <Binding Path="Text"/>
+                                                    </MultiBinding>
+                                                </TextBlock.Text>
+                                                <TextBlock.Foreground>
+                                                    <Binding Path="Level" Converter="{StaticResource LogFg}"/>
+                                                </TextBlock.Foreground>
+                                            </TextBlock>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </ScrollViewer>
+                        </Grid>
+                    </Border>
+                </Grid>
+            </TabItem>
+        </TabControl>
+    </Grid>
+</Window>

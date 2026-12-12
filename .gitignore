@@ -1,0 +1,15 @@
+# Build outputs
+bin/
+obj/
+.vs/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+
+# Test / tool caches
+TestResults/
+*.log
+
+# WorkBuddy local project data (memory logs, session state)
+.workbuddy/
